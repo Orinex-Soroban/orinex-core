@@ -1,101 +1,60 @@
-<div align="center">
-  <img src="docs/assets/banner.jpg" alt="Orinex escrow on Stellar" width="100%" />
+<!-- Banner / logo slot: replace this block with the Orinex banner image when available. -->
+<!-- Example: <p align="center"><img src="docs/assets/banner.png" alt="Orinex banner" width="100%" /></p> -->
+<p align="center">
+  <strong>orinex-core</strong><br />
+  <sub>Rust Soroban escrow contract, tests, Wasm build scripts and network manifests for Orinex</sub>
+</p>
 
-  # orinex-core
+# orinex-core
 
-  **Single-asset escrow for Soroban, with arbiter-settled disputes and a capped protocol fee.**
+[![CI](https://github.com/Orinex-Soroban/orinex-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Orinex-Soroban/orinex-core/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.92.0-black?logo=rust)](rust-toolchain.toml)
+[![soroban-sdk](https://img.shields.io/badge/soroban--sdk-30.0.0-7B2BF9?logo=stellar)](Cargo.toml)
+[![Target](https://img.shields.io/badge/target-wasm32v1--none-black)](Makefile)
+[![Network](https://img.shields.io/badge/testnet-deployed-1EB4D4)](deployments/testnet.json)
 
-  [![CI](https://github.com/Orinex-Soroban/orinex-core/actions/workflows/ci.yml/badge.svg)](https://github.com/Orinex-Soroban/orinex-core/actions/workflows/ci.yml)
-  [![tests](https://img.shields.io/badge/tests-39%20passing-brightgreen)](contracts/primary/src/test.rs)
-  [![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](LICENSE)
-  [![Rust](https://img.shields.io/badge/Rust-1.92.0-black?logo=rust)](rust-toolchain.toml)
-  [![soroban-sdk](https://img.shields.io/badge/soroban--sdk-30.0.0-7B2BF9?logo=stellar)](Cargo.toml)
-  [![Target](https://img.shields.io/badge/target-wasm32v1--none-black)](Makefile)
-  [![Network](https://img.shields.io/badge/testnet-deployed-1EB4D4)](deployments/testnet.json)
-</div>
+`orinex-core` is the contract layer for the Orinex escrow. Two parties agree
+terms, one funds them, and the money moves only when the terms are met or a
+named arbiter settles a dispute. It holds one SEP-41 asset per deployment,
+takes a fee in basis points capped at 10%, and gives the payer a deadline-based
+reclaim so funds cannot be stranded by an unresponsive payee.
 
----
+> **Unaudited:** the contracts in this repository have not been audited. Do not
+> put real funds in a deployment before an independent audit. See
+> [`SECURITY.md`](SECURITY.md).
 
-## What this is
+## Soroban contract overview
 
-`orinex-core` is the contract layer for an escrow where two parties agree terms,
-one funds them, and the money only moves when the terms are met or a named
-arbiter settles a dispute. It holds one SEP-41 asset per deployment, takes a fee
-in basis points capped at 10%, and gives the payer a deadline-based reclaim so
-funds can't be stranded by an unresponsive payee.
-
-There is no admin path to move escrowed money. The admin can change the fee
-(within the cap) and the fee recipient — nothing else.
-
-Not sure this is the right shape for what you're building? `docs/positioning.md`
-is an honest read of where escrow already sits on Stellar, including where this
-repo is weak against the incumbents.
-
-## Maintainers
-
-<table>
-  <tr>
-    <td align="center" width="220">
-      <strong>Orinex</strong><br />
-      <sub>Maintainer</sub><br /><br />
-      <a href="https://github.com/Deyanju23">@Deyanju23</a><br />
-      Telegram:&nbsp;TBD<br />
-      <a href="https://github.com/Orinex-Soroban/orinex-core/issues">Contact: GitHub Issues</a>
-    </td>
-  </tr>
-</table>
-
-## Contents
-
-- [Architecture](#architecture)
-- [Contract surface](#contract-surface)
-- [Quick start](#quick-start)
-- [Deployments](#deployments)
-- [Ecosystem](#ecosystem)
-- [Documentation](#documentation)
-- [Contributing](#contributing)
-- [Security](#security)
-- [License](#license)
-
-## Architecture
-
-100% Soroban-native: one Rust contract built with `soroban-sdk` on the
-`wasm32v1-none` target, deployed and verified through Soroban RPC (no Horizon
-shortcuts). One contract, one responsibility: hold funds for a single agreed
-deal and settle it exactly once.
-
-```mermaid
-stateDiagram-v2
-    [*] --> Created: create_deal (payer)
-    Created --> Funded: fund_deal (payer, before deadline)
-    Funded --> Released: release (payer)
-    Funded --> Refunded: refund (payee)
-    Funded --> Disputed: raise_dispute (payer or payee)
-    Funded --> Refunded: refund_expired (payer, after deadline)
-    Disputed --> Released: resolve_dispute (arbiter, release_to_payee = true)
-    Disputed --> Refunded: resolve_dispute (arbiter, release_to_payee = false)
-    Released --> [*]
-    Refunded --> [*]
-```
-
-- **Storage.** Instance for config and the deal counter; persistent for each
-  `Deal`. Every read and write bumps the relevant TTL (instance: 7d threshold →
-  30d; deals: 30d → 90d), so an active escrow cannot archive underneath its
-  parties.
-- **Money.** `soroban_sdk::token::Client` transfers, `amount > 0` enforced at
-  creation, `i128` throughout, no floats anywhere. Fee is
-  `amount * fee_bps / 10_000`, floored, in checked arithmetic.
-- **Auth.** `require_auth()` on the exact party every state transition belongs
-  to: payer funds, releases and reclaims; payee refunds; the deal's arbiter
-  settles disputes.
+- **Soroban-native only.** Rust with `soroban-sdk 30.0.0`, built to Wasm for
+  the `wasm32v1-none` target through `stellar contract build`. Deployment and
+  verification use Soroban RPC through the `stellar` CLI. There is no Horizon
+  path in the contract, build, or deploy scripts.
+- **One contract, one responsibility.** `contracts/primary` holds funds for a
+  single agreed deal and settles it exactly once. The lifecycle is
+  `Created → Funded → Released | Refunded | Disputed`, with `Disputed` settled
+  by the deal's arbiter as `Released` or `Refunded`.
+- **Storage.** Instance storage holds config and the deal counter; persistent
+  storage holds each `Deal`. Reads and writes bump the relevant TTL (instance:
+  7-day threshold to 30 days; deals: 30-day threshold to 90 days).
+- **Money.** Transfers use `soroban_sdk::token::Client`, amounts are `i128`,
+  and `amount > 0` is enforced at creation. The fee is
+  `amount * fee_bps / 10_000`, rounded down, in checked arithmetic, with
+  `fee_bps <= 1000`.
+- **Auth.** Every state transition calls `require_auth()` on the exact party
+  that owns it: payer funds, releases and reclaims; payee refunds; the deal's
+  arbiter settles disputes.
+- **No admin escape hatch.** The admin can change the fee (within the cap) and
+  the fee recipient only. No admin path can move escrowed funds or cancel a
+  deal.
 - **Errors and events.** `#[contracterror]` codes are append-only and returned
-  as `Result`; every transition emits a typed `#[contractevent]`, so indexers
-  never need to diff storage.
+  as `Result`; every transition emits a typed `#[contractevent]` so indexers
+  do not need to diff storage.
 
 ## Contract surface
 
 | Function | Auth | Status required | Notes |
-|---|---|---|---|
+| :--- | :--- | :--- | :--- |
 | `initialize(admin, token, fee_bps, fee_recipient)` | admin | — | Once per deployment; `fee_bps <= 1000` |
 | `set_fee_bps(fee_bps)` | admin | — | Capped at 1000 |
 | `set_fee_recipient(fee_recipient)` | admin | — | |
@@ -108,45 +67,39 @@ stateDiagram-v2
 | `refund_expired(payer, deal_id)` | payer | Funded, past deadline | Full amount, no fee |
 | `get_config()` / `get_deal(id)` / `get_deal_count()` | — | — | Read-only |
 
-Full parameter and error detail: [`docs/contract-reference.md`](docs/contract-reference.md).
+Full parameters, error codes and events:
+[`docs/contract-reference.md`](docs/contract-reference.md).
 
-## Quick start
+## Repository relationships
 
-| Tool | Version |
-|---|---|
-| Rust | 1.92.0 (pinned by `rust-toolchain.toml`) |
-| `stellar` CLI | 30.0.1 |
-| Target | `wasm32v1-none` |
+`orinex-core` is the source of truth for the contract ABI, error codes `1`–`12`,
+event topics, Wasm artifact, and network deployment manifests.
 
-```bash
-git clone https://github.com/Orinex-Soroban/orinex-core.git
-cd orinex-core
-rustup show                     # installs the pinned toolchain
-rustup target add wasm32v1-none
-cargo install --locked stellar-cli --version 30.0.1
-make verify                     # fmt-check + clippy + 39 tests + wasm build
-```
+| Repository | Role | Relationship to `orinex-core` |
+| :--- | :--- | :--- |
+| [`orinex-core`](https://github.com/Orinex-Soroban/orinex-core) | Rust Soroban escrow contract, tests, Wasm build scripts and deployment manifests | **This repository.** Source of truth for the contract and deployed addresses. |
+| [`orinex-client`](https://github.com/Orinex-Soroban/orinex-client) | Typed TypeScript client and generated Soroban contract bindings | Depends on `orinex-core` for the ABI, error codes, event shapes and `deployments/*.json` values. |
+| [`orinex-relay`](https://github.com/Orinex-Soroban/orinex-relay) | Off-chain Soroban RPC event poller, state indexer and background worker | Depends on `orinex-core` for event topics, payloads and the deployed contract ID. |
+| [`orinex-console`](https://github.com/Orinex-Soroban/orinex-console) | Web interface for wallet connection, Soroban transaction signing and contract state inspection | Depends on `orinex-core` for the contract ID, ABI, error codes and manifests. |
 
-`make build` alone produces `artifacts/primary.wasm`. It goes through
-`stellar contract build`: `soroban-sdk 30` refuses a plain `cargo build` for
-wasm and tells you to use the CLI.
+## Testnet deployment
 
-Rust 1.92.0 is pinned for a reason — `soroban-sdk 30` needs ≥ 1.91, and
-`stellar-cli` rejects 1.91.0 specifically. Bumping the toolchain is its own PR.
+Values from [`deployments/testnet.json`](deployments/testnet.json). `TBD` means
+not deployed or not verified.
 
-## Deployments
+| Network | Contract ID | Wasm sha256 | Status |
+| :--- | :--- | :--- | :--- |
+| `testnet` | [`CA43UELWFPN2YF2H77XIVCWR7KMBG66VHMKOOHO2YMD4Q5ODDGDRABZV`](https://stellar.expert/explorer/testnet/contract/CA43UELWFPN2YF2H77XIVCWR7KMBG66VHMKOOHO2YMD4Q5ODDGDRABZV) | `deae51926429a785a0b21366e4b3f901135d573702a4261492b763f5c282a77a` | deployed — unaudited |
+| `mainnet` | `TBD` | `TBD` | `TBD` — not deployed |
 
-Human-readable addresses and Wasm hashes come from the deployment manifests.
-`TBD` means not yet deployed or not yet verified.
+| Item | Testnet value |
+| :--- | :--- |
+| Network passphrase | `Test SDF Network ; September 2015` |
+| Soroban RPC | `https://soroban-testnet.stellar.org` |
+| Escrowed asset (XLM SAC) | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` |
+| Protocol fee | 250 bps (2.5%) |
 
-| Network | Contract ID | Wasm SHA-256 | Status |
-|---|---|---|---|
-| Testnet | [`CA43UELWFPN2YF2H77XIVCWR7KMBG66VHMKOOHO2YMD4Q5ODDGDRABZV`](https://stellar.expert/explorer/testnet/contract/CA43UELWFPN2YF2H77XIVCWR7KMBG66VHMKOOHO2YMD4Q5ODDGDRABZV) | `deae51926429a785a0b21366e4b3f901135d573702a4261492b763f5c282a77a` | Deployed from [`deployments/testnet.json`](deployments/testnet.json) — unaudited |
-| Mainnet | `TBD` | `TBD` | `TBD` — not deployed |
-
-Testnet deployment details: native XLM SAC
-`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`, fee 250 bps,
-RPC `https://soroban-testnet.stellar.org`. The [`v0.1.0` release](https://github.com/Orinex-Soroban/orinex-core/releases/tag/v0.1.0)
+The [`v0.1.0` release](https://github.com/Orinex-Soroban/orinex-core/releases/tag/v0.1.0)
 records the deployment transactions. Release notes must never list invented
 contract IDs or Wasm hashes.
 
@@ -160,16 +113,75 @@ export FEE_BPS=250           # optional, default 250
 make deploy-testnet
 ```
 
-The script builds the wasm if needed, creates and funds a CLI identity when
-absent, deploys, calls `initialize`, and rewrites `deployments/testnet.json`.
-It never commits anything. Full walkthrough:
-[`docs/developers/setup.md`](docs/developers/setup.md).
+`scripts/deploy_testnet.sh` builds the Wasm if needed, creates and funds a CLI
+identity when absent, deploys through Soroban RPC, calls `initialize`, and
+rewrites `deployments/testnet.json`. It never commits anything. Full
+walkthrough: [`docs/developers/setup.md`](docs/developers/setup.md).
 
-## Ecosystem
+## Quick start
 
-- [`orinex-client`](https://github.com/Orinex-Soroban/orinex-client) — typed TypeScript client, generated Soroban contract bindings and network configs.
-- [`orinex-relay`](https://github.com/Orinex-Soroban/orinex-relay) — off-chain Soroban RPC event poller, state indexer and background worker.
-- [`orinex-console`](https://github.com/Orinex-Soroban/orinex-console) — web interface for wallet connection, Soroban transaction signing and contract state inspection.
+| Tool | Version |
+| :--- | :--- |
+| Rust | 1.92.0 (pinned by `rust-toolchain.toml`) |
+| `stellar` CLI | 30.0.1 |
+| Target | `wasm32v1-none` |
+
+```bash
+git clone https://github.com/Orinex-Soroban/orinex-core.git
+cd orinex-core
+rustup show                     # installs the pinned toolchain
+rustup target add wasm32v1-none
+cargo install --locked stellar-cli --version 30.0.1
+make verify                     # fmt-check + clippy + tests + wasm build
+```
+
+`make build` alone runs `stellar contract build` and produces
+`artifacts/primary.wasm`. `soroban-sdk 30` refuses a plain `cargo build` for
+Wasm and tells you to use the CLI.
+
+Rust 1.92.0 is pinned deliberately: `soroban-sdk 30` needs ≥1.91, and
+`stellar-cli` rejects 1.91.0 specifically. Bumping the toolchain is its own PR.
+
+## Repository structure
+
+- `contracts/primary/src/lib.rs` — contract entrypoints and fee calculation.
+- `contracts/primary/src/storage.rs` — `DataKey`, `Deal`, config and TTL policy.
+- `contracts/primary/src/errors.rs` — append-only error codes `1`–`12`.
+- `contracts/primary/src/events.rs` — typed contract events.
+- `contracts/primary/src/test.rs` — unit and integration tests.
+- `deployments/testnet.json` — deployed contract ID, Wasm hash and config.
+- `scripts/build.sh` — `stellar contract build` for `wasm32v1-none`.
+- `scripts/deploy_testnet.sh` — deploy, initialize and record the manifest.
+- `scripts/create-issues.sh` — bulk `gh` issue creation for the Wave backlog.
+- `scripts/set-metadata.sh` — repository topics and branch protection payload.
+- `scripts/release-v0.1.0.sh` — manifest check, annotated tag and release notes.
+- `docs/` — protocol, contract reference, guides and developer docs.
+- `.github/workflows/ci.yml` — CI gates for formatting, linting, tests and Wasm.
+
+## CI and branch protection
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on push to `main`
+and on every pull request. Its jobs are named:
+
+- `rustfmt` — `cargo fmt --all -- --check`
+- `clippy` — `cargo clippy --workspace --all-targets --locked -- -D warnings`
+- `cargo test` — `cargo test --workspace --all-targets --locked`
+- `wasm build` — `bash scripts/build.sh` and uploads `artifacts/primary.wasm`
+
+The required status checks for branch protection are `rustfmt`, `clippy`,
+`cargo test`, and `wasm build`. `scripts/set-metadata.sh` sets the repository
+topics and prints the exact branch-protection payload; run it with
+`APPLY_PROTECTION=1` to apply the rule (one approval, strict up-to-date check,
+resolved conversations, no force pushes or deletions). It needs an
+admin-authenticated `gh` session.
+
+## Maintainer scripts
+
+| Script | Purpose |
+| :--- | :--- |
+| `scripts/create-issues.sh` | Create type and complexity labels plus the scoped backlog with `gh`. Covers contract work, TTL and storage audits, invariant tests, workspace CI, and deployment verification. Skips issues whose title already exists. `DRY_RUN=1` previews, `REPO=owner/name` overrides the repo. |
+| `scripts/set-metadata.sh` | Set repository topics (`stellar`, `soroban`, `smart-contracts`, `rust`, `wasm`, `orinex`), verify the real CI check names from `ci.yml`, and print or apply branch protection for `main`. |
+| `scripts/release-v0.1.0.sh` | Validate `deployments/testnet.json`, compare the local Wasm hash, create annotated tag `v0.1.0`, and publish a GitHub release whose body lists the deployed addresses from the manifest. Refuses to overwrite an existing tag or release. |
 
 ## Documentation
 
@@ -181,29 +193,44 @@ It never commits anything. Full walkthrough:
 
 ## Contributing
 
-Issues are scoped and labelled (`good first issue`, `contract`, `tests`,
-`docs`, `infra`). Claim one by commenting, then follow
-[`CONTRIBUTING.md`](CONTRIBUTING.md): conventional commits, one logical unit per
-commit, `make verify` green, no lint suppressions.
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. The short version:
 
-`main` takes PRs with one approval and the four CI checks (`rustfmt`, `clippy`,
-`cargo test`, `wasm build`). Branch naming, conventional commits and the PR
-rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md). Topics and the branch-protection
-payload are applied by `scripts/set-metadata.sh`, which needs an
-admin-authenticated `gh` session.
+- Claim an issue by commenting on it. Issues use type labels (`contract`,
+  `tests`, `docs`, `infra`, `design`), complexity labels
+  (`complexity:low`, `complexity:medium`, `complexity:high`), and
+  `good first issue`.
+- Run `make verify` before opening a PR. It runs `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `cargo test --workspace --all-targets --locked`, and the Wasm build.
+- Use branch names like `feat/<slug>`, `fix/<slug>`, `test/<slug>`,
+  `docs/<slug>`, `chore/<slug>`, or `refactor/<slug>`.
+- Use conventional commits (`type(scope): description`), one logical unit per
+  commit, and stage only the files for that commit. Never run `git add .` or
+  `git add -A` after the initial scaffold commit.
+- Never invent contract IDs or Wasm hashes. Deployment values must come from a
+  real build and deployment.
 
 ## Security
 
-The contracts are **unaudited**. Don't put real money in a deployment of this
-code before an independent audit. Report vulnerabilities privately via
-[SECURITY.md](SECURITY.md) — not in a public issue.
+The contracts are **unaudited**. Do not put real money in a deployment of this
+code before an independent audit. Report vulnerabilities privately through
+[`SECURITY.md`](SECURITY.md) — not in a public issue. The security policy also
+lists the in-scope contracts, Wasm artifacts and hashes.
 
-## License
+## Maintainers
 
-MIT — see [LICENSE](LICENSE).
+| Name | Handle | Telegram | Contact |
+| :--- | :--- | :--- | :--- |
+| Orinex | [@Deyanju23](https://github.com/Deyanju23) | TBD | [Issues & requests](https://github.com/Orinex-Soroban/orinex-core/issues) |
 
 ## Contributors
 
 <a href="https://github.com/Orinex-Soroban/orinex-core/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=Orinex-Soroban/orinex-core" alt="Contributors" />
 </a>
+
+Made with [contrib.rocks](https://contrib.rocks).
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).
