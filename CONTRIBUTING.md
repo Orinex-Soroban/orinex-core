@@ -23,18 +23,37 @@ Rust 1.92.0 is pinned deliberately: `soroban-sdk 30` needs ≥1.91, and
 `stellar-cli` refuses 1.91.0 for contract builds. Do not bump the toolchain in
 an unrelated PR.
 
+## Branch naming
+
+Branch from `main` and use `<type>/<short-slug>` where `<type>` matches the
+conventional-commit type:
+
+```
+feat/admin-transfer          fix/zero-amount-check
+test/ttl-audit               docs/mainnet-checklist
+chore/ci-cache               refactor/payout-helper
+```
+
+Keep one issue per branch. Do not push directly to `main`.
+
 ## Verification
 
-Every PR must pass the same four checks CI runs (`rustfmt`, `clippy`,
-`cargo test`, `wasm build`):
+Every PR must pass the same four CI gates (`rustfmt`, `clippy`, `cargo test`,
+`wasm build`) and the contract build must produce `artifacts/primary.wasm` with
+`stellar contract build` (Soroban Wasm, not a native-only build):
 
 ```bash
-make verify
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --all-targets --locked
+make build                      # stellar contract build -> artifacts/primary.wasm
+make verify                     # runs all four in order
 ```
 
 `make verify` is `fmt-check → clippy → test → build`. Do not add
 `#[allow(...)]` to silence a lint; fix the code or, if the lint is genuinely
 wrong for the case, explain it in the PR. Do not `#[ignore]` a failing test.
+Every PR that touches contract code must also keep the Wasm build green.
 
 New contract logic needs tests in `contracts/primary/src/test.rs` covering the
 success path, each new error path, and the auth path. The suite uses `try_*`
@@ -59,10 +78,16 @@ chore(ci): cache the wasm build target
 
 ## Pull requests
 
-- Branch from `main`; `main` requires a PR with passing CI. Branch protection is
-  applied by `scripts/setup_repo.sh` and needs an admin-scoped `gh` session.
+- Branch from `main`; `main` requires a PR with one approval and all four
+  required CI checks (`rustfmt`, `clippy`, `cargo test`, `wasm build`). The
+  branch-protection payload is documented and applied by
+  `scripts/set-metadata.sh`; it needs an admin-authenticated `gh` session.
+- Conventional-commit PR title (squash merge keeps one logical unit per PR).
+- Reference the issue (`Closes #12` or `Refs #12`).
 - PR description: what changed, why, and how you verified it. Paste the failing
   test output if you fixed a bug.
+- Check that contract IDs and Wasm hashes in `deployments/*.json` come from a
+  real build and deployment. Never put `TBD` or invented values in a release.
 - Keep PRs small enough to review in one sitting. A 1,000-line PR will sit.
 
 ## What not to submit
