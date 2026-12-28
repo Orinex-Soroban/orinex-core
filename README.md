@@ -35,11 +35,12 @@ repo is weak against the incumbents.
 
 <table>
   <tr>
-    <td align="center" width="200">
+    <td align="center" width="220">
       <strong>Orinex</strong><br />
       <sub>Maintainer</sub><br /><br />
       <a href="https://github.com/Deyanju23">@Deyanju23</a><br />
-      <a href="https://github.com/Orinex-Soroban/orinex-core/issues">Issues &amp; requests</a>
+      Telegram:&nbsp;TBD<br />
+      <a href="https://github.com/Orinex-Soroban/orinex-core/issues">Contact: GitHub Issues</a>
     </td>
   </tr>
 </table>
@@ -49,7 +50,8 @@ repo is weak against the incumbents.
 - [Architecture](#architecture)
 - [Contract surface](#contract-surface)
 - [Quick start](#quick-start)
-- [Testnet deployment](#testnet-deployment)
+- [Deployments](#deployments)
+- [Ecosystem](#ecosystem)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
 - [Security](#security)
@@ -57,8 +59,10 @@ repo is weak against the incumbents.
 
 ## Architecture
 
-One contract, one responsibility: hold funds for a single agreed deal and settle
-it exactly once.
+100% Soroban-native: one Rust contract built with `soroban-sdk` on the
+`wasm32v1-none` target, deployed and verified through Soroban RPC (no Horizon
+shortcuts). One contract, one responsibility: hold funds for a single agreed
+deal and settle it exactly once.
 
 ```mermaid
 stateDiagram-v2
@@ -130,17 +134,21 @@ wasm and tells you to use the CLI.
 Rust 1.92.0 is pinned for a reason — `soroban-sdk 30` needs ≥ 1.91, and
 `stellar-cli` rejects 1.91.0 specifically. Bumping the toolchain is its own PR.
 
-## Testnet deployment
+## Deployments
 
-Recorded in [`deployments/testnet.json`](deployments/testnet.json), verified with
-an on-chain `create_deal → fund_deal → release` cycle:
+Human-readable addresses and Wasm hashes come from the deployment manifests.
+`TBD` means not yet deployed or not yet verified.
 
-| | |
-|---|---|
-| Contract | [`CA43UELWFPN2YF2H77XIVCWR7KMBG66VHMKOOHO2YMD4Q5ODDGDRABZV`](https://stellar.expert/explorer/testnet/contract/CA43UELWFPN2YF2H77XIVCWR7KMBG66VHMKOOHO2YMD4Q5ODDGDRABZV) |
-| Asset | native XLM SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` |
-| Fee | 250 bps |
-| wasm sha256 | `deae51926429a785a0b21366e4b3f901135d573702a4261492b763f5c282a77a` |
+| Network | Contract ID | Wasm SHA-256 | Status |
+|---|---|---|---|
+| Testnet | [`CA43UELWFPN2YF2H77XIVCWR7KMBG66VHMKOOHO2YMD4Q5ODDGDRABZV`](https://stellar.expert/explorer/testnet/contract/CA43UELWFPN2YF2H77XIVCWR7KMBG66VHMKOOHO2YMD4Q5ODDGDRABZV) | `deae51926429a785a0b21366e4b3f901135d573702a4261492b763f5c282a77a` | Deployed from [`deployments/testnet.json`](deployments/testnet.json) — unaudited |
+| Mainnet | `TBD` | `TBD` | `TBD` — not deployed |
+
+Testnet deployment details: native XLM SAC
+`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`, fee 250 bps,
+RPC `https://soroban-testnet.stellar.org`. The [`v0.1.0` release](https://github.com/Orinex-Soroban/orinex-core/releases/tag/v0.1.0)
+records the deployment transactions. Release notes must never list invented
+contract IDs or Wasm hashes.
 
 Deploy your own:
 
@@ -156,6 +164,12 @@ The script builds the wasm if needed, creates and funds a CLI identity when
 absent, deploys, calls `initialize`, and rewrites `deployments/testnet.json`.
 It never commits anything. Full walkthrough:
 [`docs/developers/setup.md`](docs/developers/setup.md).
+
+## Ecosystem
+
+- [`orinex-client`](https://github.com/Orinex-Soroban/orinex-client) — typed TypeScript client, generated Soroban contract bindings and network configs.
+- [`orinex-relay`](https://github.com/Orinex-Soroban/orinex-relay) — off-chain Soroban RPC event poller, state indexer and background worker.
+- [`orinex-console`](https://github.com/Orinex-Soroban/orinex-console) — web interface for wallet connection, Soroban transaction signing and contract state inspection.
 
 ## Documentation
 
@@ -173,8 +187,10 @@ Issues are scoped and labelled (`good first issue`, `contract`, `tests`,
 commit, `make verify` green, no lint suppressions.
 
 `main` takes PRs with one approval and the four CI checks (`rustfmt`, `clippy`,
-`cargo test`, `wasm build`). Branch protection is applied by
-`scripts/setup_repo.sh`, which needs an admin-scoped `gh` session.
+`cargo test`, `wasm build`). Branch naming, conventional commits and the PR
+rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md). Topics and the branch-protection
+payload are applied by `scripts/set-metadata.sh`, which needs an
+admin-authenticated `gh` session.
 
 ## Security
 
