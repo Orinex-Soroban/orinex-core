@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Creates the planned issue backlog in one run.
+# Creates the scoped Soroban contract issue backlog in one run.
+#
+# Every issue has a conventional-commit title, type + complexity labels,
+# `## Summary`, `## Acceptance Criteria` checkboxes and a `## Tech Stack` note.
 #
 # Usage:
-#   scripts/create_issues.sh            # create labels + issues
-#   DRY_RUN=1 scripts/create_issues.sh  # show what would be created
-#   REPO=owner/name scripts/create_issues.sh
+#   scripts/create-issues.sh            # create labels + issues
+#   DRY_RUN=1 scripts/create-issues.sh  # show what would be created
+#   REPO=owner/name scripts/create-issues.sh
 #
 # Safe to re-run: an issue whose title already exists (open or closed) is skipped.
 set -euo pipefail
@@ -38,12 +41,15 @@ ensure_label "docs" "5319E7" "Documentation and the docs site"
 ensure_label "infra" "FBCA04" "CI, scripts, deployment and repo tooling"
 ensure_label "design" "D4C5F9" "Needs a scoping or architecture decision first"
 ensure_label "good first issue" "7057FF" "Scoped, low-context work suitable for a new contributor"
+ensure_label "complexity:low" "C2E0C6" "Small, well-bounded change"
+ensure_label "complexity:medium" "F9D0C4" "Touches several paths or needs a test matrix"
+ensure_label "complexity:high" "B60205" "Design decision, wide blast radius or fuzzing"
 
 create_issue() {
   local title="$1" labels="$2" body="$3"
   local existing
-  existing="$(gh issue list --repo "$REPO" --state all --search "${title} in:title" \
-    --json number --jq 'map(.number) | first // empty')"
+  existing="$(gh issue list --repo "$REPO" --state all --limit 200 \
+    --json number,title --jq "map(select(.title == \"${title}\")) | first | .number // empty")"
   if [ -n "$existing" ]; then
     echo "skip  #${existing} ${title}"
     return
@@ -60,7 +66,7 @@ create_issue() {
 
 # ---------------------------------------------------------------- contract ---
 
-create_issue "feat(primary): add admin transfer entrypoint" "contract,design" "$(cat <<'BODY'
+create_issue "feat(primary): add admin transfer entrypoint" "contract,design,complexity:medium" "$(cat <<'BODY'
 ## Summary
 The admin address is set once in `initialize` and can never change. The current
 testnet admin is the deployer key that lives only in a local Stellar CLI config,
@@ -84,7 +90,7 @@ Rust 1.92.0, soroban-sdk 30.0.0, stellar-cli 30.0.1, `wasm32v1-none`
 BODY
 )"
 
-create_issue "refactor(primary): extract the shared payout path from release and dispute resolution" "contract" "$(cat <<'BODY'
+create_issue "refactor(primary): extract the shared payout path from release and dispute resolution" "contract,complexity:medium" "$(cat <<'BODY'
 ## Summary
 `release` and `resolve_dispute(release_to_payee = true)` perform the same
 operation: compute the fee, transfer net to the payee, transfer the fee to the
@@ -105,7 +111,7 @@ Rust 1.92.0, soroban-sdk 30.0.0
 BODY
 )"
 
-create_issue "feat(primary): add per-party deal listing for clients" "contract,design" "$(cat <<'BODY'
+create_issue "feat(primary): add per-party deal listing for clients" "contract,design,complexity:high" "$(cat <<'BODY'
 ## Summary
 A client can only read deals by id, and ids are not discoverable from an
 address. A UI has to walk `1..get_deal_count()` and filter locally, which gets
@@ -134,7 +140,7 @@ BODY
 
 # ------------------------------------------------------------------- tests ---
 
-create_issue "test(primary): cover TTL extension on every read and write path" "tests" "$(cat <<'BODY'
+create_issue "test(primary): cover TTL extension on every read and write path" "tests,complexity:medium" "$(cat <<'BODY'
 ## Summary
 Every read and write is supposed to bump TTLs — instance entries under 7 days
 out to 30, deal records under 30 days out to 90. That policy is currently only
@@ -142,7 +148,12 @@ asserted indirectly by tests happening to pass before expiry. A regression that
 drops a `bump_instance_ttl` call would be silent until funds strand in a live
 deployment.
 
+This is the TTL and storage audit: every `DataKey` variant must have a declared
+storage tier (instance or persistent) and a TTL path, and no public entrypoint
+may leave an entry below its threshold.
+
 ## Acceptance Criteria
+- [ ] Storage audit lists every `DataKey` variant, its tier, and the TTL path that extends it
 - [ ] Test asserts instance TTL after `initialize`, `create_deal` and `get_config`
 - [ ] Test asserts `Deal(id)` TTL after `create_deal` and after a read via `get_deal`
 - [ ] A test proves a deal read at the TTL threshold extends the entry
@@ -150,11 +161,11 @@ deployment.
 - [ ] No production code change is required; if one is, it is called out explicitly
 
 ## Tech Stack
-Rust 1.92.0, soroban-sdk 30.0.0 test environment
+Rust 1.92.0, soroban-sdk 30.0.0 test environment, Soroban storage TTL APIs
 BODY
 )"
 
-create_issue "test(primary): add fee property tests for the dispute resolution path" "tests" "$(cat <<'BODY'
+create_issue "test(primary): add fee property tests for the dispute resolution path" "tests,complexity:medium" "$(cat <<'BODY'
 ## Summary
 `fee_rounding_holds_across_amounts_and_rates` covers `release`. Dispute
 resolution pays through a different code path, so the same invariants are not
@@ -174,7 +185,7 @@ Rust 1.92.0, soroban-sdk 30.0.0
 BODY
 )"
 
-create_issue "test(primary): fuzz fee arithmetic across the i128 range" "tests" "$(cat <<'BODY'
+create_issue "test(primary): fuzz fee arithmetic across the i128 range" "tests,complexity:high" "$(cat <<'BODY'
 ## Summary
 The fee path is `amount * fee_bps / 10_000` with checked arithmetic. Hand-picked
 boundary tests cover the obvious edges, but the failure mode to rule out is an
@@ -196,7 +207,7 @@ BODY
 
 # -------------------------------------------------------------------- infra ---
 
-create_issue "feat(deploy): verify the on-chain wasm hash matches the local artifact" "infra" "$(cat <<'BODY'
+create_issue "feat(deploy): verify the on-chain wasm hash matches the local artifact" "infra,complexity:medium" "$(cat <<'BODY'
 ## Summary
 The manifest records `wasm_sha256` of the local file, but nothing checks what was
 actually deployed. A stale build, a wrong file, or a deploy from a different
@@ -218,7 +229,7 @@ bash, stellar-cli 30.0.1, sha256sum
 BODY
 )"
 
-create_issue "feat(scripts): smoke-test the dispute and expiry flows against testnet" "infra" "$(cat <<'BODY'
+create_issue "feat(scripts): smoke-test the dispute and expiry flows against testnet" "infra,complexity:medium" "$(cat <<'BODY'
 ## Summary
 Deployment verification covers create → fund → release. The paths most likely to
 break in a real deployment — arbiter resolution and deadline reclaim — are only
@@ -240,7 +251,7 @@ bash, stellar-cli 30.0.1
 BODY
 )"
 
-create_issue "chore(ci): cache the stellar-cli download in the wasm job" "infra,good first issue" "$(cat <<'BODY'
+create_issue "chore(ci): cache the stellar-cli download in the wasm job" "infra,good first issue,complexity:low" "$(cat <<'BODY'
 ## Summary
 The `wasm build` job downloads the `stellar-cli` release tarball on every run.
 It is the slowest non-compilation step in CI and it is fetched from a third
@@ -257,7 +268,7 @@ GitHub Actions, stellar-cli 30.0.1
 BODY
 )"
 
-create_issue "chore(repo): add issue and pull request templates" "infra,good first issue" "$(cat <<'BODY'
+create_issue "chore(repo): add issue and pull request templates" "infra,good first issue,complexity:low" "$(cat <<'BODY'
 ## Summary
 Every issue in this repo follows the same shape (Summary, Acceptance Criteria,
 Tech Stack) because it is written by hand each time. Contributors opening issues
@@ -276,7 +287,7 @@ BODY
 
 # --------------------------------------------------------------------- docs ---
 
-create_issue "docs(site): publish the GitBook site and link it from the README" "docs,good first issue" "$(cat <<'BODY'
+create_issue "docs(site): publish the GitBook site and link it from the README" "docs,good first issue,complexity:low" "$(cat <<'BODY'
 ## Summary
 `docs/` is already structured for GitBook (`SUMMARY.md`, `.gitbook.yaml`) and
 covers the protocol, the full contract reference, three user guides and the
@@ -294,7 +305,7 @@ GitBook, GitHub sync, Markdown
 BODY
 )"
 
-create_issue "docs(repo): add a mainnet readiness checklist" "docs" "$(cat <<'BODY'
+create_issue "docs(repo): add a mainnet readiness checklist" "docs,complexity:medium" "$(cat <<'BODY'
 ## Summary
 The contract is deployed on testnet and explicitly unaudited. Before anyone
 points real funds at it, there is a set of decisions and checks that are
@@ -313,6 +324,47 @@ linked to evidence or marked as open.
 
 ## Tech Stack
 Markdown, GitBook
+BODY
+)"
+
+# ----------------------------------------------------------------------- ci ---
+
+create_issue "chore(ci): run the workspace gate on the pinned toolchain and publish the wasm sha256" "infra,complexity:low" "$(cat <<'BODY'
+## Summary
+The `wasm build` job uploads `artifacts/primary.wasm` but never prints its
+sha256, and the four gate jobs each install the pinned toolchain separately.
+Contributors comparing a local build with `deployments/testnet.json` must
+compute the hash by hand, and CI does not show the hash that approval is based
+on.
+
+## Acceptance Criteria
+- [ ] `wasm build` prints `sha256sum artifacts/primary.wasm` in the job summary
+- [ ] The hash is uploaded beside the wasm artifact as `primary.wasm.sha256`
+- [ ] All four workspace gates (`rustfmt`, `clippy`, `cargo test`, `wasm build`) run on the pinned toolchain from `rust-toolchain.toml`
+- [ ] Job names stay unchanged so branch-protection contexts remain valid
+- [ ] No change to contract source or the `wasm32v1-none` target
+
+## Tech Stack
+GitHub Actions, Rust 1.92.0, stellar-cli 30.0.1, `wasm32v1-none`, sha256sum
+BODY
+)"
+
+create_issue "test(primary): audit storage layout against the declared DataKey variants" "tests,complexity:high" "$(cat <<'BODY'
+## Summary
+Storage writes are spread across `lib.rs` and `storage.rs`. There is no test
+that pins which keys are written, which tier they live in, or that no
+unbounded key is created. A wrong tier choice can archive an active escrow or
+make a read cost grow with the number of deals.
+
+## Acceptance Criteria
+- [ ] Test snapshots storage keys written by `initialize`, `create_deal` and every deal transition
+- [ ] Test proves config keys are instance entries and `Deal(id)` is a persistent entry
+- [ ] Test proves reads and writes do not create keys outside `DataKey`
+- [ ] Any unbounded per-address key design is rejected or documented with cost numbers
+- [ ] Findings recorded in the PR; production changes (if any) are in a separate commit
+
+## Tech Stack
+Rust 1.92.0, soroban-sdk 30.0.0 test environment, Soroban storage inspection APIs
 BODY
 )"
 

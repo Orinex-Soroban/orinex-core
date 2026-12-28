@@ -41,7 +41,7 @@ matters more than a percentage model.
 ## Planned issues (for the submission form)
 
 Twelve issues are open, organised by area. All were created with
-`scripts/create_issues.sh`, so the scope is real work, not a wish list.
+`scripts/create-issues.sh`, so the scope is real work, not a wish list.
 
 **Contract**
 - #1 admin transfer entrypoint — move admin off the deployer key
