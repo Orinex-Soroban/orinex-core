@@ -15,7 +15,8 @@ Use GitHub's private reporting: **Security → Advisories → Report a
 vulnerability** on this repository
 (`https://github.com/Orinex-Soroban/orinex-core/security/advisories/new`). That
 channel is private to the maintainers and gives us a place to coordinate a fix
-and a disclosure timeline with you.
+and a disclosure timeline with you. Maintainer contact details are listed in
+[`README.md`](README.md).
 
 Include, as far as you can:
 
@@ -32,8 +33,11 @@ In scope:
 
 - `contracts/primary/src/**` — escrow logic, auth checks, fee math, TTL
   handling, event emission.
-- `scripts/deploy_testnet.sh` — anything that could deploy a misconfigured or
-  unintended contract, or leak a secret into the manifest.
+- Released Wasm artifacts built from a tagged commit, and the `wasm_sha256`
+  hashes recorded in `deployments/*.json`.
+- `scripts/build.sh` and `scripts/deploy_testnet.sh` — anything that could
+  build a wrong artifact, deploy a misconfigured or unintended contract, or
+  leak a secret into the manifest.
 - The deployed testnet instance recorded in `deployments/testnet.json`.
 
 Out of scope:
@@ -46,6 +50,8 @@ Out of scope:
 - Anything requiring the admin key, which is trusted by design: the admin can
   change the fee within the cap and the fee recipient, but has no path to move
   escrowed funds.
+- Off-chain services in sibling repositories (`orinex-client`,
+  `orinex-relay`, `orinex-console`); report those to their own maintainers.
 
 ## What we consider a real finding
 
