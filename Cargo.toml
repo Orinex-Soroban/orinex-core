@@ -5,7 +5,7 @@ members = ["contracts/primary"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "Apache-2.0"
+license = "MIT"
 repository = "https://github.com/Orinex-Soroban/orinex-core"
 
 [workspace.dependencies]
