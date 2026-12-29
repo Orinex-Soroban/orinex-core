@@ -40,3 +40,7 @@ claims to, and does anything new widen what an admin or a party can do.
 Docs are ordinary PRs. If you change behaviour, update
 `docs/protocol-mechanics.md` and `docs/contract-reference.md` in the same PR —
 stale docs about money paths are worse than no docs.
+
+The unified site at <https://orinex-soroban.github.io/orinex-core/> builds from
+`docs/` and the sibling repository READMEs on every push to `main`. Run
+`make docs` after installing `requirements-docs.txt` to build it locally.
