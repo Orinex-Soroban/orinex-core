@@ -1,5 +1,9 @@
 # Local setup and deployment
 
+Published docs for all Orinex repositories:
+<https://orinex-soroban.github.io/orinex-core/>. They track `main` and are not
+versioned per release.
+
 ## Toolchain
 
 | Tool | Version | Why this version |

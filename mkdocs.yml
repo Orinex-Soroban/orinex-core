@@ -1,0 +1,80 @@
+site_name: Orinex Docs
+site_description: Unified documentation for the Orinex Soroban escrow project.
+site_url: https://orinex-soroban.github.io/orinex-core/
+repo_name: Orinex-Soroban/orinex-core
+repo_url: https://github.com/Orinex-Soroban/orinex-core
+edit_uri: ""
+
+docs_dir: .docs-site
+site_dir: site
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep purple
+      accent: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep purple
+      accent: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+    - search.suggest
+
+nav:
+  - Overview: index.md
+  - orinex-core:
+      - Introduction: core/introduction.md
+      - Protocol mechanics: core/protocol-mechanics.md
+      - Smart contract reference: core/contract-reference.md
+      - User guides:
+          - Payer: core/guides/payer.md
+          - Payee: core/guides/payee.md
+          - Arbiter: core/guides/arbiter.md
+      - Developers:
+          - Local setup and deployment: core/developers/setup.md
+          - Building a client: core/developers/sdk.md
+          - Indexing events: core/developers/events.md
+      - Positioning: core/positioning.md
+      - Security: core/security.md
+      - Contributing: core/contributing.md
+  - Repositories:
+      - orinex-client: repos/orinex-client.md
+      - orinex-relay: repos/orinex-relay.md
+      - orinex-console: repos/orinex-console.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/Orinex-Soroban
+      name: Orinex-Soroban on GitHub
+
+copyright: Orinex contributors — MIT licensed. The contracts and services are unaudited.

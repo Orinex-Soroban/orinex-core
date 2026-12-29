@@ -1,4 +1,10 @@
+![Orinex banner](assets/banner.jpg){ width="100%" }
+
 # Introduction
+
+These docs track `main` and are not versioned per release. The
+[unified Orinex docs](https://orinex-soroban.github.io/orinex-core/) also cover
+`orinex-client`, `orinex-relay` and `orinex-console`.
 
 Orinex is an escrow contract for Stellar's Soroban smart-contract platform. Two
 parties agree on terms, one of them locks the money in the contract, and the

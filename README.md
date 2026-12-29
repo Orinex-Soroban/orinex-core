@@ -8,6 +8,7 @@
 # orinex-core
 
 [![CI](https://github.com/Orinex-Soroban/orinex-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Orinex-Soroban/orinex-core/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-unified%20site-blue.svg)](https://orinex-soroban.github.io/orinex-core/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.92.0-black?logo=rust)](rust-toolchain.toml)
 [![soroban-sdk](https://img.shields.io/badge/soroban--sdk-30.0.0-7B2BF9?logo=stellar)](Cargo.toml)
@@ -184,6 +185,11 @@ admin-authenticated `gh` session.
 | `scripts/release-v0.1.0.sh` | Validate `deployments/testnet.json`, compare the local Wasm hash, create annotated tag `v0.1.0`, and publish a GitHub release whose body lists the deployed addresses from the manifest. Refuses to overwrite an existing tag or release. |
 
 ## Documentation
+
+Unified docs for all Orinex repositories: <https://orinex-soroban.github.io/orinex-core/>.
+They track `main` and are not versioned per release. The site is built with
+MkDocs Material from `docs/`, `docs-site/` and the sibling repository READMEs;
+run `make docs` after installing `requirements-docs.txt`.
 
 - [`docs/positioning.md`](docs/positioning.md) — landscape and honest assessment
 - [`docs/protocol-mechanics.md`](docs/protocol-mechanics.md) — lifecycle, fees, worked numbers
